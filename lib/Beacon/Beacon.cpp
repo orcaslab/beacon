@@ -90,7 +90,7 @@ std::string beacon::beaconMapPipeline(const BeaconTarget &target, bool area,
   // maps both.
   if (!area)
     pipeline += "beacon-lower-complement,beacon-inject-in-place,";
-  pipeline += "beacon-lower-equality,beacon-lower-constant-division,"
+  pipeline += "beacon-block-roms,beacon-lower-equality,beacon-lower-constant-division,"
               "hw-aggregate-to-comb,";
   // For depth, the equalities hw-aggregate-to-comb makes of an array written
   // at a dynamic index (its element selects) are LUT logic too, as Vivado
