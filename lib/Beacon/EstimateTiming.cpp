@@ -1754,8 +1754,14 @@ struct BlockRomsPass : public beacon::impl::BlockRomsBase<BlockRomsPass> {
         continue;
       OpBuilder b(reg);
       auto type = seq::FirMemType::get(b.getContext(), arr.getNumElements(), elem.getWidth(), std::nullopt);
+      // Named after the register it replaces: synthesis names the RAM that
+      // absorbs a register after the register (<reg>_reg_bram_<n>), so the
+      // read's address end point and Vivado's ADDR pins share a key.
+      StringRef name = reg.getName();
+      if (name.empty())
+        name = wire.getNameAttr() ? wire.getNameAttr().getValue() : StringRef("rom");
       auto mem = seq::FirMemOp::create(b, reg.getLoc(), type, 1, 1, seq::RUW::Undefined, seq::WUW::Undefined,
-                                       b.getStringAttr(wire.getNameAttr() ? wire.getNameAttr().getValue() : StringRef("rom")),
+                                       b.getStringAttr(name),
                                        hw::InnerSymAttr{},
                                        // (Its contents from a file: a read-only memory without an initial
                                        // value would canonicalize to a constant and drop its address.)

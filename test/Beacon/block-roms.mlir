@@ -4,14 +4,14 @@
 // A 4096 x 18 constant array behind a wire with rom_style "block" (a table-roms pass' sequence ROM), read at the
 // next position into a register: Vivado makes it a RAMB36 with its output register, so the read is a memory read port
 // of latency 1 -- the index an end point (the RAM's address), the output a start -- not a 12-level LUT select.
-// IR: seq.firmem name "rom" 1, 1, undefined, undefined {{.*}}: <4096 x 18>
+// IR: %rq = seq.firmem 1, 1, undefined, undefined {{.*}}: <4096 x 18>
 // IR: seq.firmem.read_port {{%[^ ]+}}[{{%[^ ]+}}], clock %clk
 // IR-NOT: hw.array_get
 // The next position, from the position register and the advance: an adder and a select, a few levels; then the
 // RAM's address. The ROM's output (a start) feeds a register through one level.
 // (Without the pass: rq.d at 6 levels, the select tree after the address.)
 // CHECK: levels,retimed,kind
-// CHECK-DAG: {{^}}4,{{[0-9]+}},ra,reg,{{.*}},rom.ra[11],
+// CHECK-DAG: {{^}}4,{{[0-9]+}},ra,reg,{{.*}},rq.ra[11],
 // CHECK-NOT: rq.d
 hw.module @Top(in %clk : !seq.clock, in %go : i1, out o : i18, out p : i12) {
   %c1 = hw.constant 1 : i12

@@ -1,0 +1,5 @@
+slack,levels,logic,net,start,end
+1.070,3,0.462,1.274,pos_reg[11]/C,rq_reg_bram_0/ADDRARDADDRU[10]
+1.088,3,0.462,1.264,pos_reg[11]/C,rq_reg_bram_1/ADDRARDADDRL[10]
+1.603,3,0.400,0.900,pos_reg[3]/C,pos_reg[11]/D
+2.616,0,0.000,0.500,rq_reg_bram_0/CLKARDCLKU,q_reg[0]/D

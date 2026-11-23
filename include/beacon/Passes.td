@@ -72,8 +72,11 @@ def BlockRoms : Pass<"beacon-block-roms", "::circt::hw::HWModuleOp"> {
     memory of the array's shape, the register's value: Vivado maps it to
     block RAM with its output register, so the index is an end point (the
     RAM's address register) and the read starts a new path, not the LUT
-    select tree hw-aggregate-to-comb would make of the array. For depth and
-    area estimates only (the memory's contents are named, not built).
+    select tree hw-aggregate-to-comb would make of the array. The memory
+    takes the register's name, as the RAM synthesis builds does
+    (<reg>_reg_bram_<n>), so its address end point matches Vivado's ADDR
+    pins in validate and calibrate. For depth and area estimates only (the
+    memory's contents are named, not built).
   }];
   let dependentDialects = ["circt::hw::HWDialect", "circt::seq::SeqDialect"];
 }
