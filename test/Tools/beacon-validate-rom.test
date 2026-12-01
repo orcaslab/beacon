@@ -1,3 +1,4 @@
+# REQUIRES: numpy
 # `beacon validate` on a block ROM read into a register: Vivado makes it a RAMB with the register inside and names the
 # RAM after the register (rq_reg_bram_<n>), its address pins the end points; beacon-block-roms names the read port's
 # memory after that register too, so the ADDR rows match the read's address end point (rq), not the register the ROM
