@@ -19,3 +19,11 @@ if config.circt_tools_dir and config.circt_tools_dir != config.llvm_tools_dir:
 # The driver's Python tools beside beacon-opt (beacon, beacon_terms.py, ...).
 config.substitutions.append(("%beacon_tools", config.beacon_tools_dir))
 llvm_config.add_tool_substitutions(["beacon-opt"], [config.beacon_tools_dir])
+
+# `beacon validate`, `calibrate` and `score` compute their statistics with numpy (the driver imports it on use): a
+# test of them REQUIRES: numpy, so a Python without it reports the test unsupported instead of failing.
+import shutil
+import subprocess
+_py = shutil.which("python3")
+if _py and subprocess.run([_py, "-c", "import numpy"], capture_output=True).returncode == 0:
+    config.available_features.add("numpy")

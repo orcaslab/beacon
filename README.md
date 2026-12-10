@@ -55,8 +55,8 @@ sudo apt-get install -y git cmake ninja-build clang lld python3 ccache
 ```
 
 CMake 3.20 or newer, clang 16+ or GCC 11+, and Python 3 for the `beacon`
-driver, which is tested with 3.12. `beacon calibrate` and `beacon score` also
-need `numpy` and `scikit-learn`. Without `lld`, set `LINKER=gold` in step 3.
+driver, which is tested with 3.12. `beacon validate` also needs `numpy`, and
+`beacon calibrate` and `beacon score` need `numpy` and `scikit-learn`. Without `lld`, set `LINKER=gold` in step 3.
 
 **2. Clone CIRCT and its LLVM.**
 

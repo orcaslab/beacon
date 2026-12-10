@@ -1,0 +1,13 @@
+# REQUIRES: numpy
+# `beacon validate` on a block ROM read into a register: Vivado makes it a RAMB with the register inside and names the
+# RAM after the register (rq_reg_bram_<n>), its address pins the end points; beacon-block-roms names the read port's
+# memory after that register too, so the ADDR rows match the read's address end point (rq), not the register the ROM
+# feeds (q). Inputs/rom/ep.csv: a Vivado end point table of block-roms.mlir's design (3 levels into both RAMB36s).
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: python3 %beacon_tools/beacon run %S/../Beacon/block-roms.mlir %t/run top=Top target=versal > %t/run.log
+# RUN: python3 %beacon_tools/beacon validate %t/run %S/Inputs/rom/ep.csv --native Top= 2>/dev/null | FileCheck %s
+# CHECK: ep rows 4: fold shell / channels 0, inside vendor IPs 0, unmatched 0, matched 4 in 3 registers/memories
+# CHECK: deepest measured registers
+# CHECK-DAG: beacon   4 vivado   3 slack   1.070 n     2 dut: rq
+# CHECK-DAG: beacon   4 vivado   3 slack   1.603 n     1 dut: pos
+# CHECK-DAG: beacon   0 vivado   0 slack   2.616 n     1 dut: q
