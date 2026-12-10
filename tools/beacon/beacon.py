@@ -37,8 +37,12 @@ beside this script, else the one on PATH.
                 Beacon runs and the Vivado end point tables of the same sources
   score         rank a run's registers by the calibrated near-critical
                 probability, with predicted slack (pure Python; advisory)
+  capacity      whether a run's design fits a device profile's dies, its
+                Beacon area scaled to placed resources, with the platform shell
 
   beacon run gen/design.mlir runs/full
+  beacon run --device kv260 netlist.mlir runs/afu top=vortex_afu
+  beacon capacity runs/afu --device kv260 --shell
   beacon run runs/full/mapped.mlirbc runs/socket \\
       top=VX_socket__lift black-boxes=VX_core__lift
   beacon summarize runs/full --min-levels 12
@@ -235,6 +239,18 @@ def cmd_run(args):
     from a netlist, also map for area and count it."""
     opt = beacon_opt()
     os.makedirs(args.out, exist_ok=True)
+    dev = None
+    if args.device:
+        # A device profile names the target family, and its routing terms
+        # score the run's end points against its period (timing.txt).
+        import beacon_devices
+        dev = beacon_devices.resolve(args.device)
+        given = next((o for o in args.options if o.startswith("target=")), None)
+        if given and given != "target=" + dev["target"]:
+            sys.exit(f"beacon run: {given} contradicts --device {dev['name']} "
+                     f"(target={dev['target']})")
+        if not given:
+            args.options.append("target=" + dev["target"])
     # Map to the cells of the target the levels are counted on.
     target = next((o for o in args.options if o.startswith("target=")),
                   "target=versal")
@@ -286,6 +302,80 @@ def cmd_run(args):
         print("%-7s %6.1f s  peak %.1f GB" % (name, time.time() - start, peak))
         if rc:
             return rc
+    if dev and dev.get("timing"):
+        cmd = [sys.executable, os.path.join(HERE, "beacon_terms.py"), "score",
+               args.out, "--device", dev["name"]]
+        if args.period_ns:
+            cmd += ["--period-ns", str(args.period_ns)]
+        with open(os.path.join(args.out, "timing.txt"), "w") as f:
+            rc = subprocess.call(cmd, stdout=f)
+        if rc:
+            return rc
+        with open(os.path.join(args.out, "timing.txt")) as f:
+            line = next((l for l in f if l.startswith("worst estimate")), "")
+        print(f"timing  {dev['name']}: {line.strip()} -> timing.txt")
+    return 0
+
+
+def area_totals(run_dir):
+    """The run's design resources from area.csv (its top row): LUTs (logic
+    and distributed RAM), distributed-RAM LUTs, flip-flops, block RAMs (36 Kb),
+    UltraRAMs, DSPs."""
+    with open(os.path.join(run_dir, "area.csv")) as f:
+        top = next(r for r in csv.DictReader(f) if r["depth"] == "0")
+    lutram = float(top["total_lutram"])
+    return dict(luts=float(top["total_lut"]) + lutram, lutram_luts=lutram,
+                ffs=float(top["total_ff"]), ramb36=float(top["total_bram"]),
+                uram=float(top["total_uram"]), dsp=float(top["total_dsp"]))
+
+
+CAPACITY_RESOURCES = ("luts", "lutram_luts", "ffs", "ramb36", "uram", "dsp")
+
+
+def cmd_capacity(args):
+    """Whether a run's design fits the device: its Beacon area scaled to what
+    Vivado places (the region file's beacon_scale), plus the platform shell
+    (--shell), against the device's capacity; LUTs against the share of them a
+    design may fill and still route (margin), the rest against all of them.
+    The scale's range over the builds it was fitted on (beacon_scale_range)
+    bounds the prediction: a design over the limit even at the lowest scale
+    is refused (exit 3); one over it only at the highest is at risk."""
+    import beacon_devices
+    dev = beacon_devices.resolve(args.device)
+    if not dev.get("region"):
+        sys.exit(f"beacon capacity: device {dev['name']} has no region file")
+    with open(dev["region"]) as f:
+        region = json.load(f)
+    cap = {k: sum(s.get(k, 0) for s in region["slrs"]) for k in CAPACITY_RESOURCES}
+    margin = args.margin or region["margin"]
+    scale = region.get("beacon_scale", {})
+    rng = region.get("beacon_scale_range", {})
+    shell = region.get("shell", {}) if args.shell else {}
+    have = area_totals(args.run_dir)
+    print(f"{args.run_dir} on {dev['name']}: Beacon area x beacon_scale"
+          f"{' + shell' if args.shell else ''} against {len(region['slrs'])} "
+          f"die(s); LUTs at most {margin:.2f} of the device")
+    print(f"  {'resource':12} {'Beacon':>9} {'scale':>6} {'shell':>7} {'predicted':>10} "
+          f"{'device':>8} {'share':>6} {'range':>14}")
+    refuse, risk = [], []
+    for k in CAPACITY_RESOURCES:
+        if not cap.get(k):
+            continue
+        sc = scale.get(k, 1.0)
+        lo, hi = rng.get(k, (sc, sc))
+        share = (have[k] * sc + shell.get(k, 0)) / cap[k]
+        s_lo, s_hi = ((have[k] * x + shell.get(k, 0)) / cap[k] for x in (lo, hi))
+        limit = margin if k == "luts" else 1.0
+        flag = "  REFUSE" if s_lo > limit else "  at risk" if s_hi > limit else ""
+        (refuse if s_lo > limit else risk if s_hi > limit else []).append(
+            f"{k} {s_lo:.1%}..{s_hi:.1%} against {limit:.0%}")
+        print(f"  {k:12} {have[k]:9.0f} {sc:6.3f} {shell.get(k, 0):7.0f} "
+              f"{have[k] * sc + shell.get(k, 0):10.0f} {cap[k]:8.0f} {share:6.1%} "
+              f"{f'{s_lo:.1%}..{s_hi:.1%}':>14}{flag}")
+    if refuse:
+        print(f"capacity: REFUSE ({'; '.join(refuse)})")
+        return 3
+    print(f"capacity: fits{' (at risk: ' + '; '.join(risk) + ')' if risk else ''}")
     return 0
 
 
@@ -1169,7 +1259,7 @@ def cmd_calibrate(args):
     reg, near, fail = fit(builds)
     model = dict(
         features=list(CAL_FEATURES), path_levels=args.path_levels, near=CAL_NEAR,
-        censor=CAL_CENSOR, period_ns=CAL_PERIOD, sklearn=sklearn.__version__,
+        censor=CAL_CENSOR, period_ns=args.period_ns, sklearn=sklearn.__version__,
         builds=[dict(run=b['run'], group=b['group'], registers=len(b['y']),
                      failing=int((b['y'] < 0).sum())) for b in builds],
         slack=hgb_json(reg, 'identity'), p_near=hgb_json(near, 'logistic'),
@@ -1200,6 +1290,14 @@ def score_run(run_dir, model):
 def cmd_score(args):
     """Rank a run's registers by the calibrated near-critical probability,
     with the predicted worst slack."""
+    if not args.model:
+        if not args.device:
+            sys.exit("beacon score: name a model or a --device whose profile has one")
+        import beacon_devices
+        dev = beacon_devices.resolve(args.device)
+        if not dev.get("learned"):
+            sys.exit(f"beacon score: device {dev['name']} has no learned calibration")
+        args.model = dev["learned"]
     with open(args.model) as f:
         model = json.load(f)
     rows, pathless = score_run(args.run_dir, model)
@@ -1406,7 +1504,24 @@ def main():
     p.add_argument("--keep", action="append", default=[], metavar="MODULE",
                    help="keep MODULE's instances through inlining, to report "
                    "their ports with port-modules=MODULE (repeatable)")
+    p.add_argument("--device", help="a device profile (calibrations/devices.json, by "
+                   "name or part number): sets target= to its family and, where it "
+                   "has routing terms, writes timing.txt (beacon_terms.py score) "
+                   "against its period")
+    p.add_argument("--period-ns", type=float,
+                   help="the clock period for timing.txt (default: the device's)")
     p.set_defaults(fn=cmd_run)
+
+    p = sub.add_parser("capacity", help="whether a run's design fits a device "
+                       "(its region file)")
+    p.add_argument('run_dir')
+    p.add_argument('--device', required=True, help="device profile name or part number")
+    p.add_argument('--shell', action='store_true',
+                   help="add what the device's platform shell occupies (the "
+                   "run is the whole kernel the shell hosts)")
+    p.add_argument('--margin', type=float,
+                   help="the share of LUTs allowed (default: the region file's)")
+    p.set_defaults(fn=cmd_capacity)
 
     p = sub.add_parser("summarize", help="deep end points by RTL unit")
     p.add_argument('run_dir')
@@ -1491,11 +1606,16 @@ def main():
                    help="path features from this depth on (the runs' path-levels)")
     p.add_argument('--holdout', action='store_true',
                    help="also print a leave-one-build-out check against levels")
+    p.add_argument('--period-ns', type=float, default=CAL_PERIOD,
+                   help="the clock the end point tables' slacks are at (recorded "
+                   "in the model; 3.333 for the U55C gates' ep.csv)")
     p.set_defaults(fn=cmd_calibrate)
 
     p = sub.add_parser("score", help="registers by calibrated near-critical risk")
     p.add_argument('run_dir')
-    p.add_argument('model', help="a model JSON from calibrate")
+    p.add_argument('model', nargs='?', help="a model JSON from calibrate (default: the "
+                   "--device profile's)")
+    p.add_argument('--device', help="a device profile whose learned calibration to use")
     p.add_argument('--min-levels', type=int, default=0)
     p.add_argument('--top', type=int, default=40)
     p.add_argument('--csv', help="also write every register's prediction here")

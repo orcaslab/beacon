@@ -1,0 +1,11 @@
+design	clock	req	slack	levels	maxfo	slr_changes	s_cell	e_cell	sample	weight
+kv	clk_out1_k	5.000	4.100000	0	1	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	3.200000	2	4	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	2.050000	5	16	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	1.900000	8	2	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	0.150000	11	64	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	1.750000	3	256	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	0.250000	13	8	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	clk_out1_k	5.000	0.350000	7	1024	0	top/u/a_reg	top/u/b_reg	band:0:1:8	1
+kv	vid_clk	6.734	0.100000	1	1	0	top/v/a_reg	top/v/b_reg	band:0:1:8	1
+kv	vid_clk	6.734	1.000000	9	2	0	top/v/c_reg	top/v/d_reg	band:0:1:8	1

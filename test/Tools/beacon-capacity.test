@@ -1,0 +1,14 @@
+# Whether a run fits a device (beacon capacity): its Beacon area scaled to
+# placed resources (the region file's beacon_scale, its range bounding the
+# prediction), with the platform shell, against the KV260's die; LUTs against
+# the routable share. A design over the limit even at the lowest scale is
+# refused with exit 3.
+# RUN: python3 %beacon_tools/beacon capacity %S/Inputs/capacity/fits --device kv260 --shell | FileCheck %s --check-prefix=FITS
+# RUN: not python3 %beacon_tools/beacon capacity %S/Inputs/capacity/over --device xck26-sfvc784-2LV-c --shell | FileCheck %s --check-prefix=OVER
+# RUN: not python3 %beacon_tools/beacon capacity %S/Inputs/capacity/fits --device u55c 2>&1 | FileCheck %s --check-prefix=NOREGION
+# FITS: on kv260: Beacon area x beacon_scale + shell against 1 die(s)
+# FITS: luts {{.*}} 117120
+# FITS: capacity: fits
+# OVER: luts {{.*}} REFUSE
+# OVER: capacity: REFUSE (luts
+# NOREGION: beacon capacity: device u55c has no region file

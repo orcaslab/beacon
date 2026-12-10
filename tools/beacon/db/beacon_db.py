@@ -53,9 +53,38 @@ DESIGN_COLS = ['design', 'family', 'kind', 'stage', 'outcome', 'overlaps', 'cloc
                'luts', 'regions', 'asg_fill', 'pre_fill', 'placed_fill', 'blob', 'ingested', 'source', 'note',
                'congestion']
 
-# V80 dynamic region per SLR (calibrations/v80_slr.json, Vivado 2025.2 site count of pblock_slash).
+# V80 dynamic region per SLR (calibrations/v80_slr.json, Vivado 2025.2 site count of pblock_slash): the capacity of a
+# design whose device has no region file in Beacon's device profiles.
 V80_SLR_LUTS = {'SLR0': 261120, 'SLR1': 665952, 'SLR2': 707808}
 V80_SLR_LUTRAM = {'SLR0': 130560, 'SLR1': 332976, 'SLR2': 353904}  # SLICEM LUTs
+
+
+def beacon_module(name):
+    """A module of Beacon's tools: beside this script (installed) or one directory up (the source tree). The driver
+    is installed as `beacon`, without its .py."""
+    import importlib.machinery, importlib.util
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (here, os.path.dirname(here)):
+        for f in (f'{name}.py', name):
+            p = os.path.join(d, f)
+            if os.path.isfile(p):
+                loader = importlib.machinery.SourceFileLoader(name, p)
+                spec = importlib.util.spec_from_loader(name, loader)
+                m = importlib.util.module_from_spec(spec)
+                loader.exec_module(m)
+                return m
+    die(f'{name}.py not found beside {here} or above it')
+
+
+def device_capacity(device):
+    """(LUTs, LUTRAM LUTs) per SLR of a device profile (name or part number) with a region file, else the V80's."""
+    dev = beacon_module('beacon_devices').find(device) if device else None
+    if dev:
+        if dev.get('region'):
+            region = json.load(open(dev['region']))
+            return ({r['name']: r['luts'] for r in region['slrs']},
+                    {r['name']: r['lutram_luts'] for r in region['slrs']})
+    return V80_SLR_LUTS, V80_SLR_LUTRAM
 
 
 def die(msg):
@@ -229,12 +258,13 @@ def region_cross(a, b):
     return abs(na - nb) if na is not None and nb is not None else 1
 
 
-def slr_plan(reg, tree, top_luts):
+def slr_plan(reg, tree, top_luts, caps=(V80_SLR_LUTS, V80_SLR_LUTRAM)):
     """The floorplan as SLRs, and what no placement can avoid. A region named SLRn is that SLR; any other
     USER_SLR_ASSIGNMENT value is a group the placer puts in one SLR of its choice, mapped here largest group first to
     the SLR with the most room left. Returns (reg with every region as an SLR name, pre_fill, blob, fill per SLR):
     pre_fill = the larger of the fullest SLR's assigned LUTs and the whole design spread evenly; blob = the largest
     subtree pinned whole, as a share of the SLR it lands in (more than the placement fill straddles)."""
+    slr_luts, slr_lutram = caps
     top_of = {}
     for c, r in reg.items():
         if not any(p in reg for p in list(prefixes(c))[1:]) and c in tree:
@@ -242,13 +272,13 @@ def slr_plan(reg, tree, top_luts):
     load = collections.Counter()
     for c, r in top_of.items():
         load[r] += tree[c][0]
-    room = dict(V80_SLR_LUTS)
+    room = dict(slr_luts)
     for r, v in load.items():
         if r in room:
             room[r] -= v
     gmap = {}
     for r, v in sorted(load.items(), key=lambda kv: -kv[1]):
-        if r in V80_SLR_LUTS or r.startswith('pblock:'):
+        if r in slr_luts or r.startswith('pblock:'):
             continue
         s_ = max(room, key=room.get)
         gmap[r] = s_
@@ -257,20 +287,20 @@ def slr_plan(reg, tree, top_luts):
     fill = collections.Counter()
     for r, v in load.items():
         s_ = gmap.get(r, r)
-        if s_ in V80_SLR_LUTS:
-            fill[s_] += v / V80_SLR_LUTS[s_]
-    total = top_luts / sum(V80_SLR_LUTS.values()) if top_luts else 0.0
+        if s_ in slr_luts:
+            fill[s_] += v / slr_luts[s_]
+    total = top_luts / sum(slr_luts.values()) if top_luts else 0.0
     pre = max([total] + list(fill.values()))
     # LUTRAM needs SLICEM sites, half of the LUTs: an SLR's assigned LUTRAM against them, and the design's.
     lram = collections.Counter()
     for c, r in top_of.items():
         s_ = gmap.get(r, r)
-        if s_ in V80_SLR_LUTRAM:
-            lram[s_] += tree[c][2] / V80_SLR_LUTRAM[s_]
+        if s_ in slr_lutram:
+            lram[s_] += tree[c][2] / slr_lutram[s_]
     top_lram = tree.get('\0top_lutram', 0.0)
-    pre_lram = max([top_lram / sum(V80_SLR_LUTRAM.values())] + list(lram.values()))
-    blob = max([max(tree[c][0] / V80_SLR_LUTS[gmap.get(r, r)], tree[c][2] / V80_SLR_LUTRAM[gmap.get(r, r)])
-                for c, r in top_of.items() if gmap.get(r, r) in V80_SLR_LUTS] or [0.0])
+    pre_lram = max([top_lram / sum(slr_lutram.values())] + list(lram.values()))
+    blob = max([max(tree[c][0] / slr_luts[gmap.get(r, r)], tree[c][2] / slr_lutram[gmap.get(r, r)])
+                for c, r in top_of.items() if gmap.get(r, r) in slr_luts] or [0.0])
     fill = dict(fill)
     fill['lutram'] = pre_lram
     return reg2, max(pre, pre_lram), blob, fill
@@ -487,7 +517,8 @@ def cmd_ingest(a):
     if a.floorplan:
         for fp in a.floorplan:
             reg.update(read_floorplan_tcl(fp))
-    reg, pre, blob, asg = slr_plan(reg, tree, top_luts)
+    caps = device_capacity(a.device or meta.get('part'))
+    reg, pre, blob, asg = slr_plan(reg, tree, top_luts, caps)
     rc, lc = {}, {}
     out = []
     w_by_clk = collections.Counter()
@@ -596,7 +627,8 @@ def cmd_ingest_ep(a):
     fmax = 1000.0 / (period - min(wns, 0.0))
     d = dict(design=did, family=a.family, kind=a.kind, stage=stage, outcome='routed' if stage == 'routed' else 'placed',
              overlaps='', clock='main', period=period, wns=wns, fmax=f'{fmax:.2f}', rows=len(out), luts=int(top_luts),
-             regions=0, asg_fill='', pre_fill=f'{top_luts / sum(V80_SLR_LUTS.values()):.3f}', placed_fill='', blob='',
+             regions=0, asg_fill='', pre_fill=f'{top_luts / sum(device_capacity(a.device)[0].values()):.3f}',
+             placed_fill='', blob='',
              ingested=time.strftime('%Y-%m-%d %H:%M'), source=os.path.abspath(src), note='ep.csv: failing only')
     designs = load_designs(db)
     designs[did] = d
@@ -823,12 +855,9 @@ def match_key(path):
     """A register's key shared by Beacon and Vivado: its hierarchical name with Vivado's flattening (2F for '/',
     '.' and '[' as '_') and the cell suffixes (_reg[..], _replica, _fret, LUTRAM bit ranges) or Beacon's port
     (.d[..], .wd[..]) removed."""
-    import importlib.util
     global _BEACON
     if '_BEACON' not in globals():
-        spec = importlib.util.spec_from_file_location('beacon', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'beacon.py'))
-        _BEACON = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_BEACON)
+        _BEACON = beacon_module('beacon')
     B = _BEACON
     parts = path.replace('2F', '/').split('/')
     # Vivado: drop primitives below a memory or DSP cell
@@ -846,42 +875,67 @@ def match_key(path):
     return B.norm('/'.join(parts[:-1] + [leaf]))
 
 
+def name_norm(s):
+    return s.replace('.', '_').replace('[', '_').replace(']', '')
+
+
 def k_of(r):
     return match_key(r['e_cell'])
 
 
 def cmd_match(a):
     """Beacon's levels for an exported design: each Vivado end point matched to the screened register of the same
-    key (match_key), giving `blevels` in its path table; prints the match rate, Spearman(Beacon levels, slack) over
-    the band sample and the Beacon/Vivado level ratio."""
+    key (match_key), giving `blevels` and `bfanout` (Beacon's fanout of that bit) in its path table; prints the match
+    rate, Spearman(Beacon levels, slack) over the band sample and the Beacon/Vivado level ratio.
+
+    A register inside generate blocks (g_buffer.data_out_r) can keep a generate scope in Vivado's name that the
+    netlist's does not (g_buffer.g_no_out_reg.data_out_r_reg): an end point without an exact match takes the
+    register of its instance whose outer scope starts its name and whose own name ends it, the longest such."""
     N = np()
     inst = {r['id']: r['instance'] for r in csv.DictReader(open(os.path.join(a.screen, 'instances.csv')))}
     pre = a.prefix.rstrip('/') + '/'
     best = {}
+    scoped = collections.defaultdict(dict)  # instance key -> {(outer scope, name): register key}
     with opener(os.path.join(a.screen, 'endpoints.csv')) as f:
         for r in csv.DictReader(f):
             i = inst.get(r['end_inst'], '')
             k = match_key(pre + (i + '/' if i else '') + r['end'])
             lv = int(r['levels'])
-            if lv > best.get(k, -1):
-                best[k] = lv
+            if lv > best.get(k, (-1, 0))[0]:
+                best[k] = (lv, int(r['fanout'] or 0))
+            reg = re.sub(r'\.(d|wd|wa|we|wm|ra|re)(\[\d+\])?$', '', r['end'].rpartition('/')[2])
+            if '.' in reg:
+                outer, _, name = reg.rpartition('.')
+                d = k.rpartition('/')[0]
+                scoped[d][(name_norm(outer.split('.')[0]), name_norm(name))] = k
+
+    def fallback(k):
+        d, _, leaf = k.rpartition('/')
+        hits = [(len(o) + len(n), key) for (o, n), key in scoped.get(d, {}).items()
+                if leaf.startswith(o + '_') and leaf.endswith('_' + n)]
+        return max(hits)[1] if hits else None
     pth = os.path.join(a.db, 'paths', f'{a.design}.tsv.gz')
     rows = list(csv.DictReader(gzip.open(pth, 'rt'), delimiter='\t'))
     hit = 0
     for r in rows:
         k = match_key(r['e_cell'])
+        if k not in best:
+            k = fallback(k) or k
         if k in best:
-            r['blevels'] = best[k]  # a later screen (e.g. the kernel's) adds to an earlier one's matches
+            # Beacon's levels and fanout of the register's deepest bit; a later screen (e.g. the kernel's) adds to an
+            # earlier one's matches.
+            r['blevels'], r['bfanout'] = best[k]
             hit += 1
         else:
             r.setdefault('blevels', '')
+            r.setdefault('bfanout', '')
     cols = list(rows[0].keys())
     with gzip.open(pth, 'wt') as f:
         w = csv.DictWriter(f, cols, delimiter='\t')
         w.writeheader()
         w.writerows(rows)
     sim = [r for r in rows if r['e_cell'].startswith(pre)]
-    m = [r for r in sim if r['blevels'] != '' and r['sample'].startswith('band') and k_of(r) in best]
+    m = [r for r in sim if r['blevels'] != '' and r['sample'].startswith('band')]
     print(f'{a.design}: {len(best)} screened registers; {hit} of {len(rows)} end points matched by this screen '
           f'({sum(r["blevels"] != "" for r in sim)} of {len(sim)} inside {pre})')
     if len(m) > 2:
@@ -1227,6 +1281,8 @@ def main():
     p.add_argument('--outcome', required=True, choices=['routed', 'failed', 'placed'])
     p.add_argument('--overlaps')
     p.add_argument('--floorplan', action='append', help='a floorplan Tcl (USER_SLR_ASSIGNMENT lines) to add')
+    p.add_argument('--device', help="the device profile whose region the fill is against (default: the export's part "
+                   "where a profile has it, else the V80's dynamic region)")
     p.add_argument('--note')
     p = sub.add_parser('ingest-ep')
     p.add_argument('run')
@@ -1234,6 +1290,7 @@ def main():
     p.add_argument('--id')
     p.add_argument('--family', required=True)
     p.add_argument('--kind', default='folded', choices=['folded', 'native'])
+    p.add_argument('--device', help="the device profile whose capacity the fill is against (default: the V80's)")
     p = sub.add_parser('list')
     p.add_argument('--db', required=True)
     p = sub.add_parser('fit')

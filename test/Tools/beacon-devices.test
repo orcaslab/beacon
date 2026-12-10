@@ -1,0 +1,16 @@
+# Beacon's device profiles (calibrations/devices.json): a device by its
+# profile name or by a part number, its target family, clock period and data
+# files; every profile's files exist. An unknown part is an error that lists
+# the profiles.
+# RUN: python3 %beacon_tools/beacon_devices.py list | FileCheck %s --check-prefix=LIST
+# RUN: python3 %beacon_tools/beacon_devices.py show xck26-sfvc784-2LV-c | FileCheck %s --check-prefix=PART
+# RUN: python3 -c "import json, os, sys; sys.path.insert(0, '%beacon_tools'); import beacon_devices as b; [open(b.find(n)[f]) for n in b.registry() for f in b.FILES if b.find(n).get(f)]"
+# RUN: not python3 %beacon_tools/beacon_devices.py show xc7a35t-csg324-1 2>&1 | FileCheck %s --check-prefix=NONE
+# LIST: kv260 {{ *}}target=zynquplus {{ *}}period 5.0 ns  parts xck26-*  timing=kv260_timing.json region=kv260_region.json learned=kv260_learned.json
+# LIST: u55c {{ *}}target=virtexuplusHBM {{ *}}period 3.333 ns  parts xcu55c-*  learned=u55c.json
+# LIST: v80 {{ *}}target=versal {{ *}}period 3.333 ns  parts xcv80-*  timing=v80_timing.json region=v80_slr.json
+# PART: "target": "zynquplus",
+# PART: "period_ns": 5.0,
+# PART: "timing": "{{.*}}calibrations/kv260_timing.json",
+# PART: "name": "kv260"
+# NONE: beacon: no device profile for 'xc7a35t-csg324-1'; known: kv260 (xck26-*), u55c (xcu55c-*), v80 (xcv80-*)

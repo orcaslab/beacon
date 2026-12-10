@@ -1,0 +1,12 @@
+{
+ "about": "Beacon's device profiles (beacon_devices.py): per device, the target family its cells are counted on (target=), the part numbers it answers to (fnmatch patterns), its default clock period, and its data files in this directory: timing = routing terms fitted on routed builds (beacon_terms.py fit/score), region = the capacity of its dies or SLRs and what a platform shell occupies (beacon capacity), learned = a learned calibration (beacon calibrate/score). period_ns is the clock the device's designs close at: the V80 and U55C 300 MHz (the U55C calibration's slacks are at 3.333 ns), the KV260 200 MHz (Kria platform kernel clock).",
+ "devices": {
+  "v80": {"target": "versal", "parts": ["xcv80-*"], "period_ns": 3.333,
+          "timing": "v80_timing.json", "region": "v80_slr.json"},
+  "u55c": {"target": "virtexuplusHBM", "parts": ["xcu55c-*"], "period_ns": 3.333,
+           "learned": "u55c.json"},
+  "kv260": {"target": "zynquplus", "parts": ["xck26-*"], "period_ns": 5.0,
+            "timing": "kv260_timing.json", "region": "kv260_region.json",
+            "learned": "kv260_learned.json"}
+ }
+}
