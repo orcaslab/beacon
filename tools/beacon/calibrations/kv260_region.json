@@ -1,0 +1,52 @@
+{
+ "about": "The KV260's programmable logic (K26 SOM, xck26-sfvc784-2LV-c): one die, its resources as Vivado 2025.2 reports them (report_utilization: CLB LUTs 117,120, LUT as memory 57,600, CLB registers 234,240, block RAM tiles 144, URAM 64, DSPs 1,248). shell: what the Kria platform's block design (Zynq PS, SmartConnects, clock wizard, reset) occupies beside the AFU (vortex_afu): the routed design minus the AFU instance, median over 16 routed Vortex images (12-09; LUTs 6,000-6,262, flip-flops 9,802-10,833, LUTRAM and SRL LUTs 3,006-3,198, no block RAM or DSP). beacon_scale: placed resources per Beacon-estimated (zynquplus area of the AFU's own sources), geometric mean over those images; beacon_scale_range: its lowest and highest. LUTs 0.729-0.856: Beacon's area runs 17-37 % high on these AFUs, more on the graphics configurations (gfx 0.76, gfxtex 0.73-0.75) than on tcu (0.84-0.86). lutram_luts compares Beacon's distributed RAM with Vivado's LUTRAM plus SRL LUTs; ramb36 counts RAMB18 as half. margin: the share of the die's LUTs a design may fill and still route at 200 MHz: the routed images placed at 71.9-86.7 % of the LUTs (CLB slices 99.9 % occupied already at 76.7 %), and gfxtex with the texture-format extension placed at 112,857 LUTs (96.4 %) and did not route (congestion). The limit lies between 86.7 % and 96.4 %; 0.90 is a choice inside that range, not a measured boundary. beacon capacity refuses a design over the margin even at the lowest scale (that build: 96.2-112.2 %) and marks one over it only at the highest as at risk.",
+ "margin": 0.9,
+ "slrs": [
+  {
+   "name": "SLR0",
+   "luts": 117120,
+   "lutram_luts": 57600,
+   "ffs": 234240,
+   "ramb36": 144,
+   "uram": 64,
+   "dsp": 1248
+  }
+ ],
+ "shell": {
+  "luts": 6054,
+  "lutram_luts": 3012,
+  "ffs": 10301,
+  "ramb36": 0,
+  "uram": 0,
+  "dsp": 0
+ },
+ "beacon_scale": {
+  "luts": 0.787,
+  "lutram_luts": 0.802,
+  "ffs": 0.85,
+  "ramb36": 1.027,
+  "dsp": 0.94
+ },
+ "beacon_scale_range": {
+  "luts": [
+   0.729,
+   0.856
+  ],
+  "lutram_luts": [
+   0.74,
+   0.832
+  ],
+  "ffs": [
+   0.819,
+   0.874
+  ],
+  "ramb36": [
+   1.023,
+   1.03
+  ],
+  "dsp": [
+   0.896,
+   0.986
+  ]
+ }
+}

@@ -1,0 +1,201 @@
+{
+ "about": "Beacon's routing terms on the KV260 (K26 SOM, xck26-sfvc784-2LV-c, Zynq UltraScale+ -2LV, one die): path delay = intercept + ns_per_level x logic levels + ns_per_log2_fanout x log2 of the path's largest net fanout (no SLR term: a single die). Fit 12-09 (beacon_terms.py fit --clock 'clk_out1*' --beacon-levels-column blevels) on 16 routed KV260 Vortex images of the Kria platform at 5.000 ns (200 MHz kernel clock; tcu, gfx and gfxtex configurations, five RTL rounds; postroute_physopt checkpoints, user-clock WNS -0.100 to +0.119 ns): 78,530 kernel-clock paths exported by db/xilinx_path_export.tcl (up to 600 per slack band; PATH_EXPORT_BAND_KEEP=600), the paths of both the AFU and the platform shell. Per build (samples.*; bias = predicted minus measured): rmse 0.86-0.97 ns, bias -0.14..+0.12 ns, the same held out (loo_*): the RTL rounds of one configuration share most paths, and holding out a whole configuration (tcu, gfx, gfxtex) gives rmse 0.86-0.97 ns too. r2 0.48: a path's levels and fanout explain half of its delay on this corpus (all builds closed near 5 ns; placement and BRAM/DSP pin delays carry the rest). beacon_level_scale: Vivado's levels per Beacon level, the median over the 14,450 exported paths whose end register Beacon (zynquplus, the image's own sources) puts at 8 levels or more (beacon_db.py match, 85-91 % of the AFU's end points matched): Beacon counts deep paths about twice as deep as Vivado's packed and restructured netlist on this corpus; beacon_terms.py score converts a screen's levels with it. With it, each image's Beacon screen, scored by the terms fitted without that image, estimates its WNS at -0.08 to -0.41 ns against measured -0.10 to +0.12 ns (samples.*.screen_loo_wns_ns, measured_wns_ns): 0.0 to 0.45 ns pessimistic. beacon_features: the same fit on Beacon's own levels and fanout of the matched paths, for comparison: Beacon's levels barely track the routed delay there (0.03 ns per level, r2 0.14), so the shipped terms are Vivado's, converted.",
+ "intercept_ns": 0.792291,
+ "ns_per_level": 0.237689,
+ "ns_per_log2_fanout": 0.214251,
+ "ns_slr_crossing": 0.0,
+ "crossings": "count",
+ "r2": 0.4787,
+ "rmse_ns": 0.9073,
+ "paths": 78530,
+ "beacon_level_scale": 0.5,
+ "beacon_level_scale_paths": 14450,
+ "period_ns": 5.0,
+ "samples": {
+  "f3_img_gfxtex": {
+   "paths": 5439,
+   "rmse_ns": 0.914,
+   "bias_ns": -0.095,
+   "loo_rmse_ns": 0.915,
+   "loo_bias_ns": -0.103,
+   "worst_delay_ns": 5.096,
+   "loo_worst_delay_ns": 5.529,
+   "measured_wns_ns": -0.096,
+   "screen_loo_wns_ns": -0.078
+  },
+  "f3_img_gfx": {
+   "paths": 4787,
+   "rmse_ns": 0.897,
+   "bias_ns": 0.11,
+   "loo_rmse_ns": 0.898,
+   "loo_bias_ns": 0.117,
+   "worst_delay_ns": 5.1,
+   "loo_worst_delay_ns": 5.407,
+   "measured_wns_ns": -0.1,
+   "screen_loo_wns_ns": -0.103
+  },
+  "f3_img_tcu": {
+   "paths": 4860,
+   "rmse_ns": 0.945,
+   "bias_ns": 0.006,
+   "loo_rmse_ns": 0.946,
+   "loo_bias_ns": 0.006,
+   "worst_delay_ns": 4.998,
+   "loo_worst_delay_ns": 5.392,
+   "measured_wns_ns": 0.002,
+   "screen_loo_wns_ns": -0.099
+  },
+  "img_gfxtex": {
+   "paths": 4748,
+   "rmse_ns": 0.951,
+   "bias_ns": -0.114,
+   "loo_rmse_ns": 0.953,
+   "loo_bias_ns": -0.123,
+   "worst_delay_ns": 4.956,
+   "loo_worst_delay_ns": 5.413,
+   "measured_wns_ns": 0.044,
+   "screen_loo_wns_ns": -0.387
+  },
+  "img_gfx": {
+   "paths": 4455,
+   "rmse_ns": 0.926,
+   "bias_ns": 0.02,
+   "loo_rmse_ns": 0.927,
+   "loo_bias_ns": 0.021,
+   "worst_delay_ns": 4.984,
+   "loo_worst_delay_ns": 5.567,
+   "measured_wns_ns": 0.016,
+   "screen_loo_wns_ns": -0.399
+  },
+  "img_tcu": {
+   "paths": 5132,
+   "rmse_ns": 0.865,
+   "bias_ns": 0.059,
+   "loo_rmse_ns": 0.866,
+   "loo_bias_ns": 0.063,
+   "worst_delay_ns": 4.992,
+   "loo_worst_delay_ns": 5.542,
+   "measured_wns_ns": 0.008,
+   "screen_loo_wns_ns": -0.407
+  },
+  "m3_img_gfxtex": {
+   "paths": 5311,
+   "rmse_ns": 0.898,
+   "bias_ns": -0.007,
+   "loo_rmse_ns": 0.9,
+   "loo_bias_ns": -0.006,
+   "worst_delay_ns": 4.985,
+   "loo_worst_delay_ns": 5.564,
+   "measured_wns_ns": 0.015,
+   "screen_loo_wns_ns": -0.116
+  },
+  "m3_img_gfx": {
+   "paths": 4666,
+   "rmse_ns": 0.875,
+   "bias_ns": 0.083,
+   "loo_rmse_ns": 0.876,
+   "loo_bias_ns": 0.088,
+   "worst_delay_ns": 4.881,
+   "loo_worst_delay_ns": 5.541,
+   "measured_wns_ns": 0.119,
+   "screen_loo_wns_ns": -0.105
+  },
+  "m3_img_tcu": {
+   "paths": 4737,
+   "rmse_ns": 0.865,
+   "bias_ns": 0.054,
+   "loo_rmse_ns": 0.865,
+   "loo_bias_ns": 0.057,
+   "worst_delay_ns": 4.957,
+   "loo_worst_delay_ns": 5.294,
+   "measured_wns_ns": 0.043,
+   "screen_loo_wns_ns": -0.099
+  },
+  "r2_img_gfxtex": {
+   "paths": 4585,
+   "rmse_ns": 0.879,
+   "bias_ns": 0.061,
+   "loo_rmse_ns": 0.879,
+   "loo_bias_ns": 0.065,
+   "worst_delay_ns": 4.978,
+   "loo_worst_delay_ns": 5.548,
+   "measured_wns_ns": 0.022,
+   "screen_loo_wns_ns": -0.097
+  },
+  "r2_img_gfx": {
+   "paths": 4835,
+   "rmse_ns": 0.887,
+   "bias_ns": 0.052,
+   "loo_rmse_ns": 0.887,
+   "loo_bias_ns": 0.056,
+   "worst_delay_ns": 4.99,
+   "loo_worst_delay_ns": 5.533,
+   "measured_wns_ns": 0.01,
+   "screen_loo_wns_ns": -0.094
+  },
+  "r2_img_tcu": {
+   "paths": 4710,
+   "rmse_ns": 0.899,
+   "bias_ns": 0.065,
+   "loo_rmse_ns": 0.899,
+   "loo_bias_ns": 0.069,
+   "worst_delay_ns": 4.883,
+   "loo_worst_delay_ns": 5.402,
+   "measured_wns_ns": 0.117,
+   "screen_loo_wns_ns": -0.101
+  },
+  "r3_img_gfxtex": {
+   "paths": 4715,
+   "rmse_ns": 0.889,
+   "bias_ns": 0.021,
+   "loo_rmse_ns": 0.89,
+   "loo_bias_ns": 0.022,
+   "worst_delay_ns": 4.986,
+   "loo_worst_delay_ns": 5.525,
+   "measured_wns_ns": 0.014,
+   "screen_loo_wns_ns": -0.09
+  },
+  "r3_img_gfx": {
+   "paths": 4723,
+   "rmse_ns": 0.9,
+   "bias_ns": 0.003,
+   "loo_rmse_ns": 0.901,
+   "loo_bias_ns": 0.002,
+   "worst_delay_ns": 4.931,
+   "loo_worst_delay_ns": 5.292,
+   "measured_wns_ns": 0.069,
+   "screen_loo_wns_ns": -0.089
+  },
+  "r3_img_tcu": {
+   "paths": 5391,
+   "rmse_ns": 0.941,
+   "bias_ns": -0.126,
+   "loo_rmse_ns": 0.944,
+   "loo_bias_ns": -0.136,
+   "worst_delay_ns": 4.979,
+   "loo_worst_delay_ns": 5.498,
+   "measured_wns_ns": 0.021,
+   "screen_loo_wns_ns": -0.081
+  },
+  "tcu": {
+   "paths": 5436,
+   "rmse_ns": 0.966,
+   "bias_ns": -0.14,
+   "loo_rmse_ns": 0.968,
+   "loo_bias_ns": -0.152,
+   "worst_delay_ns": 4.969,
+   "loo_worst_delay_ns": 5.295,
+   "measured_wns_ns": 0.031,
+   "screen_loo_wns_ns": -0.081
+  }
+ },
+ "beacon_features": {
+  "intercept_ns": 2.637881,
+  "ns_per_level": 0.030774,
+  "ns_per_log2_fanout": 0.098232,
+  "r2": 0.1369,
+  "rmse_ns": 1.0233,
+  "paths": 60047,
+  "about": "the fit on Beacon's levels and fanout (blevels, bfanout) of the matched paths: --levels-column blevels --fanout-column bfanout"
+ }
+}

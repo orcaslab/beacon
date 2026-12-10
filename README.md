@@ -32,9 +32,10 @@ The design document is [docs/beacon.md](docs/beacon.md).
 | `tools/beacon-opt/` | `beacon-opt`, the passes with CIRCT's |
 | `tools/beacon/beacon.py` | `beacon`, the driver: `run`, `summary`, `summarize`, `paths`, `diff`, `validate`, `ports`, `buffers`, `calibrate`, `score`, `ties`, `asic-summary`, `version` |
 | `tools/beacon/beacon_summary.py` | the gate's tables (`beacon summary`) |
-| `tools/beacon/beacon_terms.py` | routing terms per end point: levels, fanout and SLR crossings, fitted on placed builds |
+| `tools/beacon/beacon_terms.py` | routing terms per end point: levels, fanout and SLR crossings, fitted on routed builds of a device |
+| `tools/beacon/beacon_devices.py` | device profiles (`calibrations/devices.json`): a device's target family, part numbers, clock period and data files |
 | `tools/beacon/db/` | the path database: `xilinx_path_export.tcl` exports a Vivado checkpoint's paths, and `beacon_db.py` ingests them and refits the models |
-| `tools/beacon/calibrations/` | V80 timing terms and SLR regions, the U55C learned calibration |
+| `tools/beacon/calibrations/` | the device profiles: V80 timing terms and SLR regions, the U55C learned calibration, KV260 timing terms and die capacity |
 | `examples/mac/` | the quick-start demo: a multiply-accumulate screened before and after pipelining |
 | `test/` | lit tests (`check-beacon`) |
 
@@ -163,6 +164,22 @@ beacon summary runs/top --top Top                          # the gate's tables
 `beacon` runs the `beacon-opt` installed beside it, or the one named by
 `$BEACON_OPT`. Targets: `versal`, `virtexuplus`, `virtexuplusHBM`,
 `zynquplus` (FPGA LUT levels) and `asap7` (ASIC cell stages).
+
+A device Beacon has data for is named instead of its family, by profile or
+part number: the profile sets `target=`, estimates every end point in ns
+against the device's clock (`timing.txt`) and checks the design against the
+device's capacity.
+
+```sh
+beacon run --device kv260 design.mlir runs/top top=Top      # target=zynquplus, timing.txt at 5.0 ns
+beacon capacity runs/top --device xck26-sfvc784-2LV-c --shell   # fits the die beside the platform shell?
+```
+
+| profile | `target=` | parts | period | data |
+|---|---|---|---|---|
+| `v80` | `versal` | `xcv80-*` | 3.333 ns | routing terms, SLR regions |
+| `u55c` | `virtexuplusHBM` | `xcu55c-*` | 3.333 ns | learned calibration |
+| `kv260` | `zynquplus` | `xck26-*` | 5.0 ns | routing terms, die capacity with the Kria platform shell |
 
 A project that has found MLIR and CIRCT itself can also build Beacon as a
 subproject (`add_subdirectory`). FoldSim does that with its `third_party/beacon`

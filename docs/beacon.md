@@ -25,7 +25,7 @@ then confirm with one Vivado run.
 | [4](#4-the-model) | The model: levels per element, devices, area (§4.5) |
 | [5](#5-outputs) | Outputs |
 | [6](#6-integration) | Integration: the DUT flow, `logic_gate`, timing work |
-| [7](#7-validation) | Validation against Vivado; the learned calibration (§7.1); area (§7.2) |
+| [7](#7-validation) | Validation against Vivado; the learned calibration (§7.1); area (§7.2); routing terms and capacity, the KV260 (§7.3) |
 | [8](#8-diagnostics) | Diagnostics beyond levels |
 | [9](#9-invariants-and-limitations) | Invariants and limitations |
 
@@ -277,6 +277,24 @@ register back, its clock enable or feedback; any other load pays the output
 stage. The fabric-to-product value is fitted on the V80 data. A name that
 is not a target is an error that lists the targets.
 
+**Device profiles.** A target is a family; what Beacon knows of one device
+of it is its profile in `tools/beacon/calibrations/devices.json`
+(`beacon_devices.py list`): the family, the part numbers it answers to, the
+clock its designs close at, and its data files beside it. `beacon run
+--device <name or part>` sets `target=` from the profile and, where it has
+routing terms, writes `timing.txt`: every end point estimated in ns against
+the period (§7.3). `beacon capacity <run> --device <name or part> [--shell]`
+checks the run's area against the device's capacity (§7.3).
+
+| profile | `target=` | parts | period | routing terms (`timing`) | capacity (`region`) | learned (`learned`, §7.1) |
+|---|---|---|---|---|---|---|
+| `v80` | `versal` | `xcv80-*` | 3.333 ns | `v80_timing.json`: 3 folded builds, levels, fanout, SLR changes | `v80_slr.json`: the compute shell's dynamic region per SLR | — |
+| `u55c` | `virtexuplusHBM` | `xcu55c-*` | 3.333 ns | — | — | `u55c.json`: 28 DUT builds |
+| `kv260` | `zynquplus` | `xck26-*` | 5.0 ns | `kv260_timing.json`: 16 routed Kria images, levels and fanout | `kv260_region.json`: one die, the Kria platform shell, Beacon's area scale | `kv260_learned.json`: the same 16 images |
+
+A profile names a device by its board (V80, U55C, KV260); its data is the
+device's own, fitted on routed builds of whatever ran there.
+
 ### 4.3 ASAP7
 
 For the ASIC flow (`hw/syn/yosys`, ASAP7 7.5-track RVT, TT corner)
@@ -431,6 +449,7 @@ memories' read multiplexers, are not scaled; `lut-scale=1` gives the raw cover.
 | `area_memories.csv` | one row per memory: its instance, name, depth, width, read, write and read-write ports, read latency, `ram_style`, placement and cost |
 | `area.txt` | the design's totals, the mapping's LUTs by op before scaling, and the vendor IP |
 | `beacon_area.txt` | `area.txt`, the units with ≥ 1 % of the LUTs (one copy's subtree, × copies), and every memory with its placement |
+| `timing.txt` | `run --device` with a profile that has routing terms: each end point in ns (`beacon_terms.py score`), the worst ones, the estimated WNS against the device's period (§7.3) |
 
 `beacon_summary.csv` also holds the design's `lut` (distributed RAM
 included, as Vivado's utilization counts it), `ff`, `lutram`, `bram`,
@@ -498,6 +517,14 @@ On the full GPU, the 3,283 pairs at ≥ 12 levels fold into 169 paths in
    names;
 4. `beacon summary`: `beacon_summary.csv`, `beacon_units.json`,
    `beacon_paths.txt` and `beacon_area.txt` (§5).
+
+Where Beacon has a profile of `DEVICE` (§4.2), the run also takes
+`--device $(DEVICE)` and writes `beacon/timing.txt`; `DEVICE=xck26-sfvc784-2LV-c`
+screens a DUT for the KV260. The Kria image flow
+(`hw/syn/xilinx/kria`) has a `beacon` goal of its own: the AFU top on the
+sources Vivado reads, with the card's profile, its timing estimate and
+`beacon capacity --shell` (it fails when the AFU and the platform shell do
+not fit the die).
 
 The ASIC flow has the same target, with the same sources, defines and SRAM
 black boxes as its synthesis, and `target=$(PDK)`:
@@ -859,6 +886,29 @@ So the model is a ranking for where to look first, not a gate. `diff` and
 and the count of registers at P(fail) ≥ 0.5 (`p_fmax`, `risk`, not gated)
 and writes each build's 40 lowest predicted slacks to `beacon_risk.txt`.
 
+**The KV260** (`kv260_learned.json`, `beacon score --device kv260`). The
+same model, trained (`calibrate --period-ns 5.0`) on the 16 routed Kria
+images of §7.3: each a Beacon run of the image's own sources (`vortex_afu`,
+`zynquplus`, `path-levels=8`) and its kernel-clock end point table at 5.0 ns
+(every end point under 1 ns of slack, 276–664 of 1,547–2,571 registers per
+image, 16–132 near-critical, 17 failing in all), its cells renamed from
+`vortex_afu` down. The rounds of one configuration share most registers, so
+a build is held out with its configuration; gfxtex is gfx with the texture
+unit, so the stricter split holds the graphics builds out from tcu and back:
+
+| held out with | near-critical AP: levels / model | Spearman vs −slack: levels / model |
+|---|---|---|
+| its configuration (tcu, gfx, gfxtex), mean of 16 | 0.17 / 0.44 | 0.20 / 0.50 |
+| graphics or tcu, mean of 16 | 0.17 / 0.35 | 0.20 / 0.43 |
+| (the U55C model, `u55c.json`, unchanged) | 0.17 / 0.27 | 0.20 / 0.27 |
+
+Levels rank the KV260's near-critical registers worse than the U55C's
+(0.17 against 0.44–0.50 there): the slowest paths of these images start or
+end at block RAMs (the L1 data and tag stores) at 7–8 levels, which the
+model learns from the end and start kinds. Of the 16 images, only f3_gfx
+and f3_gfxtex had failing registers (WNS −0.10 ns), so P(fail) is barely
+trained. The Kria flow's `beacon` goal writes the ranking (`risk.txt`).
+
 **More builds.** The DUT flow writes every routed build's end point table
 (`ep.csv`, at 3.333 ns, through `hw/scripts/xilinx_ep_dump.tcl`), and
 `fpga_gate` uploads it. A build's Beacon run is regenerated from its commit
@@ -929,6 +979,95 @@ elaborates it with LLHD signals Beacon does not read.
 The repository's Vivado baselines (`ci/baselines/synthesis/xilinx/`) date
 from 5 October 2026 and predate later RTL changes, so they are not a
 reference for this table.
+
+### 7.3 Routing terms and capacity: the KV260
+
+`beacon_terms.py` estimates a path's delay from its levels, the largest
+fanout on it and its SLR changes, fitted on routed builds of a device
+(`fit`), and scores a Beacon run's end points with it (`score`, `beacon run
+--device`). The V80's terms (`v80_timing.json`) were fitted on three folded
+FoldSim builds (§4.2). The KV260's (`kv260_timing.json`) are fitted on 16
+routed Vortex images of the Kria platform at 5.0 ns (tcu, gfx and gfxtex
+configurations over five RTL rounds; post-route `phys_opt` checkpoints,
+kernel-clock WNS −0.100 to +0.119 ns):
+
+1. `db/xilinx_path_export.tcl` on each checkpoint (`PATH_EXPORT_BAND_KEEP=600`):
+   4,455–5,439 kernel-clock paths per build across the slack range, 78,530
+   in all, AFU and platform shell;
+2. `beacon_db.py ingest` and `match` against a Beacon run of each image's own
+   sources (`sources.txt`, top `vortex_afu`, `target=zynquplus`): 85–91 % of
+   the AFU's exported end points find their register;
+3. `beacon_terms.py fit <db>/paths/kv260_*.tsv.gz --clock 'clk_out1*'
+   --beacon-levels-column blevels`.
+
+**Terms.** Delay = 0.792 + 0.238 ns per level + 0.214 ns per doubling of
+fanout (no SLR term: one die), rmse 0.91 ns, r2 0.48: at 5.0 ns, 17.7 levels
+with short nets, a fanout of 1,024 costs 9 levels. Beacon counts deep paths
+about twice as deep as Vivado's packed and restructured netlist on these
+images (median Vivado/Beacon levels 0.50 over the 14,450 paths Beacon puts
+at 8 levels or more), so `score` converts Beacon's levels with
+`beacon_level_scale` = 0.5 before applying terms fitted on Vivado's levels.
+Fitted on Beacon's own levels and fanout of the matched paths instead, the
+level term nearly vanishes (0.031 ns per level, r2 0.14): on designs that
+closed their clock, Beacon's levels say little about which paths came out
+slowest. The V80's terms on these designs predict their Fmax 24–36 % low
+(`beacon_db.py report`, model `v0`).
+
+**Back-test.** Per build: the terms' rmse and bias on its paths when it is
+left out of the fit (LOO), and when its whole configuration is (LOCO); the
+measured WNS against the WNS its Beacon screen predicts (period minus the
+worst end point estimate, terms fitted without it); and its placed LUTs
+against `beacon capacity --shell` with the scale range of the other builds:
+
+| build | paths | LOO rmse | LOO bias | LOCO rmse | WNS (ns) | screen WNS | error | placed LUTs | predicted | capacity |
+|---|---|---|---|---|---|---|---|---|---|---|
+| f3_img_gfx | 4,787 | 0.90 | +0.12 | 0.90 | -0.100 | -0.10 | -0.00 | 72.5% | 69.4%–80.7% | fits |
+| img_gfx | 4,455 | 0.93 | +0.02 | 0.93 | +0.016 | -0.40 | -0.42 | 80.5% | 77.6%–90.2% | at risk |
+| m3_img_gfx | 4,666 | 0.88 | +0.09 | 0.88 | +0.119 | -0.10 | -0.22 | 71.9% | 68.3%–79.4% | fits |
+| r2_img_gfx | 4,835 | 0.89 | +0.06 | 0.89 | +0.010 | -0.09 | -0.10 | 72.3% | 69.3%–80.5% | fits |
+| r3_img_gfx | 4,723 | 0.90 | +0.00 | 0.90 | +0.069 | -0.09 | -0.16 | 72.8% | 69.7%–81.0% | fits |
+| f3_img_gfxtex | 5,439 | 0.92 | -0.10 | 0.92 | -0.096 | -0.08 | +0.02 | 79.0% | 77.8%–90.6% | at risk |
+| img_gfxtex | 4,748 | 0.95 | -0.12 | 0.95 | +0.044 | -0.39 | -0.43 | 86.7% | 87.6%–100.8% | at risk |
+| m3_img_gfxtex | 5,311 | 0.90 | -0.01 | 0.90 | +0.015 | -0.12 | -0.13 | 78.8% | 76.6%–89.1% | fits |
+| r2_img_gfxtex | 4,585 | 0.88 | +0.07 | 0.88 | +0.022 | -0.10 | -0.12 | 78.7% | 77.7%–90.4% | at risk |
+| r3_img_gfxtex | 4,715 | 0.89 | +0.02 | 0.89 | +0.014 | -0.09 | -0.10 | 79.2% | 78.1%–90.9% | at risk |
+| f3_img_tcu | 4,860 | 0.95 | +0.01 | 0.94 | +0.002 | -0.10 | -0.10 | 73.7% | 63.5%–73.7% | fits |
+| img_tcu | 5,132 | 0.87 | +0.06 | 0.86 | +0.008 | -0.41 | -0.41 | 76.7% | 67.3%–78.2% | fits |
+| m3_img_tcu | 4,737 | 0.86 | +0.06 | 0.86 | +0.043 | -0.10 | -0.14 | 73.3% | 63.3%–73.5% | fits |
+| r2_img_tcu | 4,710 | 0.90 | +0.07 | 0.90 | +0.117 | -0.10 | -0.22 | 73.3% | 63.3%–73.5% | fits |
+| r3_img_tcu | 5,391 | 0.94 | -0.14 | 0.94 | +0.021 | -0.08 | -0.10 | 74.0% | 63.8%–74.0% | fits |
+| tcu | 5,436 | 0.97 | -0.15 | 0.97 | +0.031 | -0.08 | -0.11 | 73.1% | 63.4%–73.6% | fits |
+| gfxtex + texture formats (failed) | — | — | — | — | unrouted | — | — | 96.4% | 96.2%–112.2% | **REFUSE** |
+
+- **Paths.** The held-out rmse, 0.86–0.97 ns, equals the in-sample one:
+  the RTL rounds of a configuration share most paths, and holding out a
+  whole configuration changes nothing, so the terms are the device's rather
+  than one design's. Half the delay is left to what levels and fanout do
+  not see: a path out of a block RAM costs 1.9 ns more (its clock-to-out),
+  one into a DSP 0.5 ns; with those end kinds the rmse drops to 0.86 ns (not
+  in the terms: `score` would need the start and end kinds of `endpoints.csv`).
+- **WNS.** The screen's estimate is between 0.02 ns optimistic and 0.43 ns
+  pessimistic on every build.
+  All 16 closed near 5 ns, so it is checked on a narrow range: it does not
+  separate a build that misses from one that closes. The worst estimate on
+  every build is the command processor's fetch offset (24 Beacon levels,
+  fanout 287), which Vivado routes at 0.35–0.61 ns of slack. The routed
+  worst end points of the graphics images are block-RAM writes of the L1
+  data and tag stores (Beacon: 7 levels, ranked about 500th); the tcu
+  image's are the DMA's chunk buffer, a TCU dot-product pipeline and the
+  L1 tag stores (ranked 32nd to 234th).
+- **Capacity** (`kv260_region.json`). The die's 117,120 LUTs, 57,600 LUTRAM,
+  234,240 flip-flops, 144 block RAMs, 64 URAMs and 1,248 DSPs; the Kria
+  platform shell (Zynq PS, SmartConnects, clock wizard) takes 6,000–6,262
+  LUTs and 9,802–10,833 flip-flops beside the AFU. Vivado places 0.73–0.86
+  of Beacon's LUT estimate (gfx 0.76, gfxtex 0.73–0.75, tcu 0.84–0.86), and
+  `capacity` predicts with that range. The routed images placed at
+  71.9–86.7 % of the LUTs, the failed one (gfxtex with the texture-format
+  extension) at 96.4 %, so the routable limit (`margin`) lies between them;
+  0.90 is a choice in that interval, not a measured edge. A design over it
+  even at the lowest scale is refused (exit 3): the failed build, at
+  96.2–112.2 %; one over it only at the highest is at risk (5 of the 16, all
+  graphics builds). Every routed build passes.
 
 ## 8. Diagnostics beyond levels
 
