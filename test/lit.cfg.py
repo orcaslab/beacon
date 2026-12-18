@@ -6,7 +6,7 @@ import lit.formats
 from lit.llvm import llvm_config
 
 config.name = "beacon"
-config.test_format = lit.formats.ShTest(execute_external=False)
+config.test_format = lit.formats.ShTest()
 config.suffixes = [".mlir", ".test"]
 config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.beacon_obj_root, "test")
